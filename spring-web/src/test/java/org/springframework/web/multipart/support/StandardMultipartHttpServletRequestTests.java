@@ -18,6 +18,11 @@ package org.springframework.web.multipart.support;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.Locale;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.Part;
 
 import org.junit.jupiter.api.Test;
 
@@ -25,11 +30,13 @@ import org.springframework.http.MockHttpOutputMessage;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
 import org.springframework.web.testfixture.servlet.MockPart;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * Unit tests for {@link StandardMultipartHttpServletRequest}.
@@ -89,6 +96,28 @@ public class StandardMultipartHttpServletRequestTests {
 						"Content-Length: 6\r\n" +
 						"\r\n" +
 						"myBody\r\n");
+	}
+
+
+	@Test  // CVE-2024-38820: case conversion must not depend on the default Locale
+	public void maxUploadSizeExceededWithTurkishLocale() {
+		Locale defaultLocale = Locale.getDefault();
+		Locale.setDefault(new Locale("tr", "TR"));
+		try {
+			// "SIZE".toLowerCase(tr_TR) yields "sıze" with a dotless "ı", so a
+			// default-Locale lower-casing no longer detects the size violation.
+			MockHttpServletRequest request = new MockHttpServletRequest() {
+				@Override
+				public Collection<Part> getParts() throws ServletException {
+					throw new ServletException("Request SIZE limit EXCEEDED");
+				}
+			};
+			assertThatExceptionOfType(MaxUploadSizeExceededException.class)
+					.isThrownBy(() -> new StandardMultipartHttpServletRequest(request));
+		}
+		finally {
+			Locale.setDefault(defaultLocale);
+		}
 	}
 
 

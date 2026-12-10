@@ -17,6 +17,7 @@
 package org.springframework.web.filter;
 
 import java.io.IOException;
+import java.util.Locale;
 
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
@@ -56,6 +57,21 @@ public class HiddenHttpMethodFilterTests {
 	@Test
 	public void filterWithNoParameter() throws IOException, ServletException {
 		filterWithParameterForMethod(null, "POST");
+	}
+
+	@Test  // CVE-2024-38820: case conversion must not depend on the default Locale
+	public void filterWithParameterAndTurkishLocale() throws IOException, ServletException {
+		Locale defaultLocale = Locale.getDefault();
+		Locale.setDefault(new Locale("tr", "TR"));
+		try {
+			filterWithParameterForMethod("delete", "DELETE");
+			filterWithParameterForMethod("put", "PUT");
+			filterWithParameterForMethod("patch", "PATCH");
+			filterWithParameterForMethod("options", "POST");
+		}
+		finally {
+			Locale.setDefault(defaultLocale);
+		}
 	}
 
 	private void filterWithParameterForMethod(String methodParam, String expectedMethod)
