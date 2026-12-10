@@ -281,6 +281,112 @@ class UriComponentsBuilderTests {
 				UriComponentsBuilder.fromHttpUrl("http://[1abc:2abc:3abc::5ABC:6abc:8080/resource"));
 	}
 
+	@Test  // CVE-2024-22243
+	void fromUriStringHostWithBracketBeforeUserInfo() {
+		// "[" used to terminate the host, hiding the real host that follows the last "@"
+		UriComponents result = UriComponentsBuilder.fromUriString("https://example.com[@evil.com/path").build();
+		assertThat(result.getUserInfo()).isEqualTo("example.com[");
+		assertThat(result.getHost()).isEqualTo("evil.com");
+		assertThat(result.getPath()).isEqualTo("/path");
+	}
+
+	@Test  // CVE-2024-22243
+	void fromHttpUrlHostWithBracketBeforeUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("https://example.com[@evil.com/path").build();
+		assertThat(result.getUserInfo()).isEqualTo("example.com[");
+		assertThat(result.getHost()).isEqualTo("evil.com");
+		assertThat(result.getPath()).isEqualTo("/path");
+	}
+
+	@Test  // CVE-2024-22259
+	void fromUriStringHostWithMultipleUserInfoSeparators() {
+		// The host is what follows the *last* "@", not the first one
+		UriComponents result = UriComponentsBuilder.fromUriString("https://user@example.com[@evil.com/path").build();
+		assertThat(result.getUserInfo()).isEqualTo("user@example.com[");
+		assertThat(result.getHost()).isEqualTo("evil.com");
+		assertThat(result.getPath()).isEqualTo("/path");
+	}
+
+	@Test  // CVE-2024-22259
+	void fromHttpUrlHostWithMultipleUserInfoSeparators() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("https://user@example.com[@evil.com/path").build();
+		assertThat(result.getUserInfo()).isEqualTo("user@example.com[");
+		assertThat(result.getHost()).isEqualTo("evil.com");
+		assertThat(result.getPath()).isEqualTo("/path");
+	}
+
+	@Test  // CVE-2024-22259
+	void fromOriginHeaderHostWithBracketBeforeUserInfo() {
+		assertThat(UriComponentsBuilder.fromOriginHeader("https://example.com[@evil.com").build().getHost())
+				.isEqualTo("evil.com");
+		assertThat(UriComponentsBuilder.fromOriginHeader("https://user@example.com[@evil.com").build().getHost())
+				.isEqualTo("evil.com");
+	}
+
+	@ParameterizedTest  // CVE-2024-22259
+	@ValueSource(strings = {
+			"https://[::1",
+			"https://[example.com",
+			"http://[1abc:2abc:3abc::5ABC:6abc:8080/resource"
+	})
+	void fromUriStringWithUnterminatedIPv6Host(String uri) {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> UriComponentsBuilder.fromUriString(uri))
+				.withMessage("Invalid IPV6 host in [" + uri + "]");
+	}
+
+	@ParameterizedTest  // CVE-2024-22259
+	@ValueSource(strings = {
+			"https://[::1",
+			"https://[example.com",
+			"http://[1abc:2abc:3abc::5ABC:6abc:8080/resource"
+	})
+	void fromHttpUrlWithUnterminatedIPv6Host(String httpUrl) {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> UriComponentsBuilder.fromHttpUrl(httpUrl))
+				.withMessage("Invalid IPV6 host in [" + httpUrl + "]");
+	}
+
+	@ParameterizedTest  // CVE-2024-22259
+	@ValueSource(strings = {
+			"https://[::1",
+			"https://[example.com",
+			"http://[1abc:2abc:3abc::5ABC:6abc:8080"
+	})
+	void fromOriginHeaderWithUnterminatedIPv6Host(String origin) {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> UriComponentsBuilder.fromOriginHeader(origin))
+				.withMessage("Invalid IPV6 host in [" + origin + "]");
+	}
+
+	@Test  // CVE-2024-22259
+	void fromOriginHeaderWithoutHost() {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> UriComponentsBuilder.fromOriginHeader("https://"))
+				.withMessage("[https://] is not a valid HTTP URL");
+	}
+
+	@Test  // CVE-2024-22259
+	void validIPv6HostRemainsSupported() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://[::1]:8080/foo").build();
+		assertThat(result.getHost()).isEqualTo("[::1]");
+		assertThat(result.getPort()).isEqualTo(8080);
+		assertThat(result.getPath()).isEqualTo("/foo");
+
+		result = UriComponentsBuilder.fromHttpUrl("http://[::1]:8080/foo").build();
+		assertThat(result.getHost()).isEqualTo("[::1]");
+		assertThat(result.getPort()).isEqualTo(8080);
+		assertThat(result.getPath()).isEqualTo("/foo");
+
+		result = UriComponentsBuilder.fromOriginHeader("http://[::1]:8080").build();
+		assertThat(result.getHost()).isEqualTo("[::1]");
+		assertThat(result.getPort()).isEqualTo(8080);
+
+		result = UriComponentsBuilder.fromUriString("http://[1abc:2abc:3abc::5ABC:6abc%eth0]:8080/resource").build();
+		assertThat(result.getHost()).isEqualTo("[1abc:2abc:3abc::5ABC:6abc%eth0]");
+		assertThat(result.getPort()).isEqualTo(8080);
+	}
+
 	@Test
 	void fromHttpUrlWithoutFragment() {
 		String httpUrl = "http://localhost:8080/test/print";
